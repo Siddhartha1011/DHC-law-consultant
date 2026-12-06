@@ -10,6 +10,9 @@ from app.config import Config
 from app.scraper.case_options import CaseOptions
 from app.scraper.captcha_find import CaptchaFinder
 from app.scraper.captcha_code import CaptchaCode
+from app.scraper.search_fields import SearchFields
+from app.scraper.captcha_entry import CaptchaEntry
+from app.scraper.search_submitter import SearchSubmitter
 
 class DelhiHighCourtScraper:
     BASE_URL = Config.BASE_URL
@@ -26,6 +29,12 @@ class DelhiHighCourtScraper:
         self.captcha_finder = CaptchaFinder(driver)
 
         self.captcha_code = CaptchaCode(driver)
+
+        self.search_fields = SearchFields(driver)
+
+        self.captcha_entry = CaptchaEntry(driver)
+
+        self.search_submitter = SearchSubmitter(driver)
 
     def respect_rate_limit(self):
         elapsed = time.time() - self.last_request_time
@@ -85,7 +94,80 @@ class DelhiHighCourtScraper:
 
     def find_captcha_text(self):
         return self.captcha_code.find_captcha_text() 
+    
+    def enter_captcha(self, captcha_text: str) -> bool:
+        return self.captcha_entry.enter_captcha(captcha_text)
+    
+    def find_submit_button(self):
+        return self.submit_button.find_submit_button()
         
+    def fill_search_fields(
+        self,
+        case_type: str,
+        case_number: str,
+        case_year: str
+    ) -> bool:
+
+        return self.search_fields.fill_search_fields(
+            case_type=case_type,
+            case_number=case_number,
+            case_year=case_year
+        )
+    
+    def submit_search(
+        self,
+        case_type: str,
+        case_number: str,
+        case_year: str,
+        captcha_text: str | None = None
+    ) -> bool:
+
+        try:
+            self.logger.info("Starting Delhi High Court case search")
+
+            # Step 1: Fill case type, number and year
+            fields_filled = self.fill_search_fields(
+                case_type=case_type,
+                case_number=case_number,
+                case_year=case_year
+            )
+
+            if not fields_filled:
+                self.logger.error(
+                    "Failed to fill one or more case search fields"
+                )
+                return False
+
+            # Step 2: Enter user-provided CAPTCHA
+            captcha_text = self.find_captcha_text()
+
+            if not captcha_text:
+                self.logger.error("Could not read CAPTCHA from page")
+                return False
+
+            self.logger.info("CAPTCHA read from page: %s", captcha_text)
+
+            if not self.enter_captcha(captcha_text):
+                self.logger.error("CAPTCHA entry failed")
+                return False
+
+            # Step 3: Submit search and wait for results
+            submitted = self.search_submitter.submit()
+
+            if not submitted:
+                self.logger.error("Case search submission failed")
+                return False
+
+            self.logger.info("Case search completed")
+
+            return True
+
+        except Exception as e:
+            self.logger.exception(
+                "Unexpected error during case search: %s", e
+            )
+            return False
+    
     def get_current_url(self):
         return self.driver.current_url
 
