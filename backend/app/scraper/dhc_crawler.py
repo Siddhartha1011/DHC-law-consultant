@@ -1,5 +1,5 @@
 import logging
-import time 
+import time
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
@@ -13,28 +13,26 @@ from app.scraper.captcha_code import CaptchaCode
 from app.scraper.search_fields import SearchFields
 from app.scraper.captcha_entry import CaptchaEntry
 from app.scraper.search_submitter import SearchSubmitter
+from app.scraper.case_table_finder import CaseTableFinder
+
 
 class DelhiHighCourtScraper:
     BASE_URL = Config.BASE_URL
     SEARCH_PATH = Config.SEARCH_PATH
 
-    def __init__(self,driver):
+    def __init__(self, driver):
         self.driver = driver
         self.logger = logging.getLogger(__name__)
 
-        self.last_request_time=0
+        self.last_request_time = 0
 
-        self.case_options=CaseOptions(driver)
-
+        self.case_options = CaseOptions(driver)
         self.captcha_finder = CaptchaFinder(driver)
-
         self.captcha_code = CaptchaCode(driver)
-
         self.search_fields = SearchFields(driver)
-
         self.captcha_entry = CaptchaEntry(driver)
-
         self.search_submitter = SearchSubmitter(driver)
+        self.case_table_finder = CaseTableFinder()
 
     def respect_rate_limit(self):
         elapsed = time.time() - self.last_request_time
@@ -47,14 +45,14 @@ class DelhiHighCourtScraper:
             )
 
             time.sleep(sleep_time)
-        
+
         self.last_request_time = time.time()
 
     def open_search_page(self):
 
         self.respect_rate_limit()
 
-        full_url =f"{self.BASE_URL}{self.SEARCH_PATH}"
+        full_url = f"{self.BASE_URL}{self.SEARCH_PATH}"
 
         self.logger.info(
             f"Opening search page:{full_url}"
@@ -81,26 +79,23 @@ class DelhiHighCourtScraper:
 
         except TimeoutException:
             self.logger.warning(
-                f"Delhi High Court search form loaded - FAILED [within time limit]"
+                "Delhi High Court search form loaded - FAILED [within time limit]"
             )
 
             return False
 
     def get_case_types_and_years(self):
-        return self.case_options.get_case_types_and_years()  
+        return self.case_options.get_case_types_and_years()
 
     def find_captcha_input(self):
-        return self.captcha_finder.find_captcha_input() 
+        return self.captcha_finder.find_captcha_input()
 
     def find_captcha_text(self):
-        return self.captcha_code.find_captcha_text() 
-    
+        return self.captcha_code.find_captcha_text()
+
     def enter_captcha(self, captcha_text: str) -> bool:
         return self.captcha_entry.enter_captcha(captcha_text)
-    
-    def find_submit_button(self):
-        return self.submit_button.find_submit_button()
-        
+
     def fill_search_fields(
         self,
         case_type: str,
@@ -113,7 +108,7 @@ class DelhiHighCourtScraper:
             case_number=case_number,
             case_year=case_year
         )
-    
+
     def submit_search(
         self,
         case_type: str,
@@ -138,7 +133,7 @@ class DelhiHighCourtScraper:
                 )
                 return False
 
-            # Step 2: Enter user-provided CAPTCHA
+            # Step 2: Enter CAPTCHA
             captcha_text = self.find_captcha_text()
 
             if not captcha_text:
@@ -167,7 +162,11 @@ class DelhiHighCourtScraper:
                 "Unexpected error during case search: %s", e
             )
             return False
-    
+
+    def find_case_table(self):
+        html = self.get_page_source()
+        return self.case_table_finder.find_and_parse_table(html)
+
     def get_current_url(self):
         return self.driver.current_url
 
@@ -175,4 +174,4 @@ class DelhiHighCourtScraper:
         return self.driver.title
 
     def get_page_source(self):
-        return self.driver.page_source    
+        return self.driver.page_source
