@@ -1,5 +1,6 @@
 import logging
 from typing import Dict, List, Optional
+import re
 
 from app.config import Config
 from app.scraper.case_document_link_extractor import CaseDocumentExtractor
@@ -36,30 +37,31 @@ class CaseRowParser:
                 case_cell = cells[1]
                 case_text = case_cell.get_text(strip=True)
 
-                lines = case_text.split('\n')
+                case_number = re.split(
+                    r'\[|Click here',
+                    case_text,
+                    maxsplit=1,
+                    flags=re.IGNORECASE
+                )[0]
 
-                if lines:
-                    first_line = lines[0].strip()
-                    case_number = first_line.replace(' - ', '/').strip()
-                    case_info['case_number'] = case_number
-
-                status_element = (
-                    case_cell.find('font', {'color': 'red'})
-                    or case_cell.find(
-                        string=lambda text: text and '[' in text and ']' in text
-                    )
+                case_info['case_number'] = (
+                    case_number.replace(' - ', '/').strip()
                 )
 
+                status = ''
+
+                status_element = case_cell.find('font', {'color': 'red'})
+
                 if status_element:
+                    status = status_element.get_text(strip=True)
+                else:
+                    match = re.search(r'\[([^\]]+)\]', case_text)
+                    if match:
+                        status = match.group(1)
 
-                    if hasattr(status_element, 'get_text'):
-                        status = status_element.get_text(strip=True)
-                    else:
-                        status = str(status_element).strip()
-
-                    case_info['case_status'] = (
-                        status.replace('[', '').replace(']', '').strip()
-                    )
+                case_info['case_status'] = (
+                    status.replace('[', '').replace(']', '').strip()
+                )
 
             # Column 2: Parties
             if len(cells) > 2:
